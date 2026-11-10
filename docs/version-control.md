@@ -6,8 +6,10 @@
 - Bigger changes are made on their own **branch** and can be reviewed as a
   **pull request** before they are merged into `main`.
 
-Current setup: the repository is https://github.com/Tobias-Pieper/Drone_to_map.
-The new UI is on the branch `feature/new-ui`.
+Current setup: the code is in the private repository
+https://github.com/MemoonaHassan/Drone_to_map, on the branch `main`. Ask the owner
+for an invitation to get access. The earlier version is in
+https://github.com/Tobias-Pieper/Drone_to_map.
 
 ## 1. First-time setup (only once)
 

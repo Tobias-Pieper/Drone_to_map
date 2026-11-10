@@ -7,8 +7,8 @@ Technical details: [detection.md](detection.md), [implementation.md](implementat
 
 | What | Where |
 |---|---|
-| Team repository (Tobias) | https://github.com/Tobias-Pieper/Drone_to_map (private) |
-| New-UI working copy | `~/Downloads/Drone_to_map-ui`, branch `feature/new-ui` (on GitHub) |
+| Code (new UI) | https://github.com/MemoonaHassan/Drone_to_map, branch `main` (private) |
+| Earlier team repository | https://github.com/Tobias-Pieper/Drone_to_map (private) |
 | Design (Figma) | https://www.figma.com/design/Zx1j1TOA3zigUt5Eznawfy |
 | Drone images | `data/` (not in Git, back up separately) |
 | Saved projects, previews | `workspace/` (not in Git, back up separately) |
