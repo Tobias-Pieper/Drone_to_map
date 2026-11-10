@@ -5,10 +5,12 @@ for field robots. Background and goals: `Projektplan_Farm_Mapping_KI.md`.
 
 ## Install and start (Linux/macOS)
 
-Python 3.12 is recommended. The first install needs internet:
+You need Python 3.12 or newer (check with `python3 --version`). The first install needs internet:
 
 ```bash
-python3.12 -m venv .venv
+git clone https://github.com/MemoonaHassan/Drone_to_map.git
+cd Drone_to_map
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
 farm-mapping
