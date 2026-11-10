@@ -1,7 +1,6 @@
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 import math
-from typing import Protocol
 from shapely.geometry import shape, mapping
 from shapely.ops import unary_union
 from ..core import Project, validate_feature
@@ -16,7 +15,6 @@ class DetectionSettings:
     detect_orchards: bool = True
     field_context_radius_m: float = 3.0
     outline_smoothing_m: float = 0.5
-    compensate_shadows: bool = False
     reconsider_bright_interiors: bool = True
     detect_rows: bool = True
     separate_structure_groups: bool = True
@@ -40,16 +38,10 @@ class DetectionSettings:
 class DetectionResult:
     features: list
     metadata: dict
-    review_overlays: list = field(default_factory=list)
 
 
-class Detector(Protocol):
-    def detect(self, raster_path: str, expected_sha256: str,
-               settings: DetectionSettings) -> DetectionResult: ...
-
-
-def accept_proposals(project: Project, result: DetectionResult):
-    """Append proposals without overwriting existing geometries or duplicating a run."""
+def accept_proposals(project: Project, result: DetectionResult, ids=None):
+    """Append proposals (all, or only `ids`) without overwriting existing geometries or adding one twice."""
     if result.metadata['input_sha256'] != project.raster['sha256']:
         raise ValueError('Die Vorschläge gehören zu einem anderen GeoTIFF.')
     if result.metadata['source_crs'] != project.raster['crs']:
@@ -57,11 +49,13 @@ def accept_proposals(project: Project, result: DetectionResult):
         if CRS(result.metadata['source_crs']) != CRS(project.raster['crs']):
             raise ValueError('Das Koordinatensystem der Vorschläge stimmt nicht überein.')
     run_id = result.metadata['run_id']
-    if any(f['properties'].get('detection_run_id') == run_id for f in project.features):
-        raise ValueError('Dieser Analyselauf wurde bereits übernommen.')
+    chosen = [f for f in result.features if ids is None or f['id'] in ids]
+    present = {f['id'] for f in project.features}
+    if any(f['id'] in present for f in chosen):
+        raise ValueError('Dieser Vorschlag wurde bereits übernommen.')
     existing = unary_union([shape(f['geometry']) for f in project.features])
     additions = []
-    for original in result.features:
+    for original in chosen:
         feature = deepcopy(original)
         validate_feature(feature)
         geometry = shape(feature['geometry']).difference(existing)

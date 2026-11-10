@@ -53,6 +53,30 @@ def test_invalid_edit_is_atomic():
     p = sample()
     p.edit([make_feature(box(0, 0, 1, 1))])
     before = p.snapshot()
+    broken = make_feature(box(2, 2, 3, 3))
+    broken['properties']['category'] = 'lake'
     with pytest.raises(ValueError):
-        p.edit(safety_distances={'water': -1})
+        p.edit(p.features + [broken])
     assert p.snapshot() == before
+
+
+def test_description_and_tags_saved_and_exported(tmp_path):
+    p = sample()
+    p.description, p.tags = 'North field after mowing', ['customer-a', 'apple']
+    p.edit([make_feature(box(690000, 5330000, 690010, 5330010), 'obstacle', 'tree')])
+    p.save(tmp_path / 'p.json')
+    restored = Project.load(tmp_path / 'p.json')
+    assert (restored.description, restored.tags) == (p.description, p.tags)
+    meta = p.geojson()['farm_mapping']
+    assert meta['description'] == 'North field after mowing' and meta['tags'] == ['customer-a', 'apple']
+    assert 'exclusion_zones' not in meta
+
+
+def test_older_project_files_still_load(tmp_path):
+    p = sample()
+    p.edit([make_feature(box(690000, 5330000, 690010, 5330010))])
+    p.save(tmp_path / 'p.json')
+    data = json.loads((tmp_path / 'p.json').read_text())
+    data.update(safety_distances={'water': 1.0}, reference_points=[{'point_id': 'P1'}], measurements={})
+    (tmp_path / 'p.json').write_text(json.dumps(data))
+    assert len(Project.load(tmp_path / 'p.json').features) == 1

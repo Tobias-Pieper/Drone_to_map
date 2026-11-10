@@ -11,6 +11,7 @@ from farm_mapping.app import main
 
 def test_preview_accept_undo_and_discard(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('FARM_DEV', '1')  # shows the typed-path box
     path=tmp_path/'test.tif'
     with rasterio.open(path,'w',driver='GTiff',width=64,height=64,count=3,
                        dtype='uint8',crs='EPSG:32632',
@@ -30,18 +31,19 @@ def test_preview_accept_undo_and_discard(tmp_path, monkeypatch):
                 main()
             with patch.object(run,'cpu_bound',in_process):
                 await user.open('/')
-                user.find('Lokaler GeoTIFF- oder Projekt-JSON-Pfad').type(str(path))
-                user.find(kind=ui.button, content='GeoTIFF öffnen').click()
-                await user.should_see('Gültige Bildfläche: 0,10 ha')
-                user.find(kind=ui.button, content='Ganze Karte analysieren').click()
-                await user.should_see('1 Vorschläge:', retries=20)
-                user.find(kind=ui.button, content='Vorschau verwerfen').click()
-                await user.should_see('Keine ausstehenden Vorschläge.')
-                user.find(kind=ui.button, content='Ganze Karte analysieren').click()
-                await user.should_see('1 Vorschläge:', retries=20)
-                user.find(kind=ui.button, content='Vorschläge übernehmen').click()
-                await user.should_see('1 Vorschläge ergänzt.')
-                await user.should_see('Prüfung erforderlich')
+                user.find('Local GeoTIFF or project JSON path').type(str(path))
+                user.find(kind=ui.button, content='Open GeoTIFF').click()
+                await user.should_see('0.10 ha')
+                user.find(marker='step-areas').click()
+                user.find(kind=ui.button, content='Detect areas').click()
+                await user.should_see('1 suggestions:', retries=20)
+                user.find(kind=ui.button, content='Reject all').click()
+                await user.should_see('No pending suggestions.')
+                user.find(kind=ui.button, content='Detect areas').click()
+                await user.should_see('1 suggestions:', retries=20)
+                user.find(kind=ui.button, content='Accept all').click()
+                await user.should_see('1 suggestions added.')
+                await user.should_see('Review needed')
                 user.find(kind=ui.button, content='Undo').click()
-                await user.should_see('0 Polygone')
+                await user.should_see('0 polygons')
     asyncio.run(scenario())

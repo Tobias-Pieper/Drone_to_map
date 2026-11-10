@@ -11,7 +11,7 @@ from rasterio.enums import ColorInterp, Resampling
 from rasterio.features import shapes, sieve
 from rasterio.transform import Affine
 from pyproj import CRS
-from shapely.geometry import shape, mapping
+from shapely.geometry import shape
 from shapely import make_valid, transform
 from shapely.ops import unary_union
 from ..core import make_feature, file_hash
@@ -19,7 +19,6 @@ from .. import __version__
 from ..paths import input_file
 from .base import DetectionResult, DetectionSettings
 from .structure import crown_candidates, regular_orchards, consolidate, polygon_parts, coherent_fields, smooth_fields, resolve_bright_interiors
-from .appearance import shadow_hypotheses
 from .rows import row_regions, apply_row_regions
 from .groups import partition_fields
 
@@ -77,10 +76,6 @@ class ColorBaseline:
             affine = Affine(t.a * sx, t.b * sy, t.c, t.d * sx, t.e * sy, t.f)
             source_crs = src.crs.to_wkt()
         labels = classify_rgb(rgb, valid)
-        shadow_mask = (shadow_hypotheses(rgb, labels, valid, affine, factor)
-                       if settings.compensate_shadows else np.zeros_like(valid))
-        original_labels = labels.copy()
-        labels[shadow_mask] = 1
         pixel_area = abs(affine.a * affine.e - affine.b * affine.d) * factor ** 2
         min_pixels = max(1, math.ceil(settings.minimum_area_m2 / pixel_area))
         # Sieve each class independently so removing a small class cannot promote its neighbor.
@@ -101,7 +96,7 @@ class ColorBaseline:
             if polygon.is_empty or polygon.geom_type not in ('Polygon', 'MultiPolygon'):
                 continue
             candidates.append((polygon, int(label)))
-        crowns = crown_candidates(original_labels, affine, factor) if settings.detect_orchards else []
+        crowns = crown_candidates(labels, affine, factor) if settings.detect_orchards else []
         orchards_metric = regular_orchards(crowns) if settings.detect_orchards else []
         orchards = [transform(geometry, lambda xy: xy / factor) for geometry in orchards_metric]
         candidates.extend((geometry, 5) for geometry in orchards)
@@ -153,12 +148,10 @@ class ColorBaseline:
                     'row_added_area_m2': sum(g.area for g in row_included) * factor**2,
                     'structure_group_count': len({props['structure_group'] for _,_,props in candidates
                                                   if 'structure_group' in props}) + sum(label == 5 for _,label,_ in candidates),
-                    'shadow_hypothesis_area_m2': float(shadow_mask.sum() * pixel_area),
                     'omitted_by_limit': max(0, len(candidates) - settings.max_features)}
         fingerprint = json.dumps(metadata, sort_keys=True).encode()
         metadata['run_id'] = hashlib.sha256(fingerprint).hexdigest()
         features = []
-        has_shadow_hypotheses = bool(shadow_mask.any())
         for index, (polygon, label, group_properties) in enumerate(candidates[:settings.max_features]):
             category, subcategory, reason = CLASSES[label]
             if label == 5 and settings.separate_structure_groups:
@@ -166,8 +159,6 @@ class ColorBaseline:
                                     'structure_color': '#b45309'}
             if group_properties:
                 reason += ' Strukturgruppe ist ein Grenzvorschlag; Verlauf und angrenzende Gruppen prüfen.'
-            if label in (1, 5) and has_shadow_hypotheses:
-                reason += ' Schattenausgleich aktiv: dunkle Pixel wurden versuchsweise als Vegetation eingeordnet; mögliche Gehölze besonders prüfen.'
             feature = make_feature(polygon, category, subcategory,
                                    review_status='auto_detected', review_flag=True,
                                    source_method=METHOD, review_reason=reason,
@@ -176,10 +167,4 @@ class ColorBaseline:
             identifier = f"detection-{metadata['run_id'][:20]}-{index}"
             feature['id'] = feature['properties']['id'] = identifier
             features.append(feature)
-        # Only highlight portions actually present in the final, limited proposals.
-        work = unary_union([shape(f['geometry']) for f in features
-                            if f['properties']['category'] == 'work_area'])
-        overlay = unary_union(included + row_included).intersection(work)
-        overlays = [{'type': 'Feature', 'properties': {'review_reason': 'Innenbereich oder regelmäßige Reihenstruktur als Arbeitsfläche vermutet'},
-                     'geometry': mapping(p)} for p in polygon_parts(overlay)]
-        return DetectionResult(features, metadata, overlays)
+        return DetectionResult(features, metadata)

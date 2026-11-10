@@ -1,64 +1,112 @@
-# Architektur und offene Validierung
+# Architecture and open questions
 
-## Architektur
+How the code is organised, what the project file and the export look like, which
+libraries are used, and what is still open.
 
-`farm_mapping.core` enthält Modelle, Geometrieprüfung, CRS-Transformation,
-Historie, Persistenz und GeoJSON. Keine UI-Abhängigkeit beim Core-Import.
-`farm_mapping.raster` lädt RGB-GeoTIFFs und erstellt eine begrenzte Vorschau
-in Web Mercator, passend zur Leaflet-Projektion.
-`farm_mapping.app` ist die lokale NiceGUI-Oberfläche auf 127.0.0.1.
+## 1. The parts of the app
 
-Projektformat v1: eine JSON-Datei mit Originaldateipfad, SHA256, WKT-CRS,
-Rastermetadaten, Originalgeometrien im Raster-CRS, Objektattributen,
-Sicherheitsabständen, Freigabe und Undo-/Redo-Snapshots.
-Originalraster wird referenziert, nicht kopiert. Fehlende oder veränderte
-Originaldateien blockieren die Vorschau mit Fehlermeldung.
-GeoJSON verwendet WGS84 in Reihenfolge Länge/Breite, Quell-CRS als Metadatum.
-Alle Bearbeitungen und Undo/Redo widerrufen die Freigabe.
+```
+Browser (localhost)  ←→  app.py  ──→  core.py      (project data, undo, save, export)
+                               ├──→  raster.py    (open GeoTIFF, preview, size/area)
+                               ├──→  tiles.py     (sharp map tiles when zooming in)
+                               ├──→  editing.py   (move / add polygon corners)
+                               ├──→  paths.py     (check file paths)
+                               └──→  detection/   ("Detect areas" suggestions)
+```
 
-## Bibliotheken
+| Module | Job |
+|---|---|
+| `app.py` | The user interface (NiceGUI + Leaflet map). Two steps: **Open map** (upload + flight details) and **Draw & check areas** (draw, detect, edit, export). Runs a local web server on 127.0.0.1. |
+| `core.py` | The `Project`: polygons, flight details, description, tags, approval. Checks polygons, converts coordinates, keeps Undo/Redo history, saves/loads the project file and builds the GeoJSON. Has no UI code. |
+| `raster.py` | Opens and checks a GeoTIFF, calculates resolution (cm/pixel) and image area (ha), makes the small preview picture. |
+| `tiles.py` | Cuts 256×256 map tiles from the **original** GeoTIFF on demand, so you can zoom in to 1–2 cm detail without a pre-built tile pyramid. |
+| `editing.py` | Moving a corner and inserting a corner on an edge (the blue **+**). |
+| `paths.py` | Checks that a file exists and has the right type before opening it. |
+| `detection/` | Automatic suggestions. See [detection.md](detection.md). |
 
-Rasterio (BSD-3-Clause), PyProj (MIT), Shapely (BSD-3-Clause),
-NumPy (BSD-3-Clause), Pillow (HPND), NiceGUI (MIT), Pytest (MIT).
-Diese Angaben sind eine Orientierung; bei Weitergabe müssen die tatsächlich
-installierten Versionen und transitiven Lizenztexte mitgeprüft werden.
-Kein KI-Modell und keine Modellgewichte ausgewählt oder heruntergeladen.
-Versionsbereiche sind noch kein getesteter Lockfile.
+## 2. Project file (`*.project.json`)
 
-API-Grundlagen:
+One JSON file per map, saved in `workspace/` (written safely: temp file, then replace).
+
+| Field | Content |
+|---|---|
+| `name`, `raster_path` | Project name and path of the original GeoTIFF (the image is **referenced, not copied**) |
+| `raster` | Image info: coordinate system (WKT), size, bounds, resolution, area, SHA-256 checksum |
+| `features` | The polygons, stored in the **image's own coordinate system** |
+| `flight` | `map_id`, `farm`, `flight_date`, `drone_model`, `drone_class`, `flight_altitude_m` |
+| `description`, `tags` | Free text and tags for finding maps later |
+| `approved`, `revision` | Approval state and a change counter |
+| `_undo`, `_redo` | Undo/Redo history (kept when saving) |
+
+Rules:
+
+- If the original GeoTIFF is missing or changed (checksum differs), the project will not open.
+- Every change (edit, accept, undo, redo) removes the approval.
+- Older project files still open; old fields (`safety_distances`, `reference_points`,
+  `measurements`) are ignored.
+
+Each polygon has these properties: `id`, `category` (`work_area`, `navigable_area`,
+`obstacle`), `subcategory` (free text, e.g. `field`, `tree`), `traversability` (set
+automatically from the category), `review_status`, `review_flag`, optional `notes`
+and, for suggestions, detection metadata.
+
+## 3. Export (GeoJSON)
+
+**Export GeoJSON** approves the map and downloads `<map_id>.geojson`:
+
+- Coordinates in **WGS84** (longitude, latitude), as GeoJSON requires.
+- Extra block `farm_mapping` with: description, tags, original coordinate system,
+  approved, revision, format `neutral-draft-v1`, `robot_schema_verified: false`.
+- Only the **original obstacle outlines** are exported. Safety distances depend on the
+  robot and are not calculated here (decision of the meeting on 09.11.2026).
+- This is a neutral format, **not** a confirmed Feldfreund navigation map.
+
+## 4. Libraries and licences
+
+| Library | Used for | Licence |
+|---|---|---|
+| NiceGUI | web UI and Leaflet map | MIT |
+| Rasterio | reading GeoTIFFs, reprojection, tiles | BSD-3-Clause |
+| PyProj | coordinate conversion | MIT |
+| Shapely | polygon geometry | BSD-3-Clause |
+| NumPy | image arrays | BSD-3-Clause |
+| Pillow | PNG images, median filter | HPND |
+| Pytest | tests | MIT |
+
+This is a guide only. Before sharing the software, check the licences of the exact
+installed versions and their dependencies. No AI model or model weights are used.
+
+Useful API docs:
+
 - https://nicegui.io/documentation/leaflet
 - https://rasterio.readthedocs.io/en/stable/topics/reproject.html
 
-## Nächste Schritte
+## 5. Next steps
 
-1. Abhängigkeiten installieren und Tests ausführen; UI-APIs im Browser prüfen.
-2. Kartenbasiertes Vertex-Editing einschließlich gespeicherter Polygone integrieren.
-3. Konfliktfreie Navigationsflächen unter Berücksichtigung der Sperrzonen ableiten.
-4. Gekachelte klassische Baseline und austauschbare Modell-Schnittstelle erstellen.
-5. Mit echten Orthomosaiken/Referenzpolygonen vortrainierte Kandidaten vergleichen.
-6. Bereichsanalyse, Flächenmetriken, Bildexport und Offline-Browsertest ergänzen.
+From the meeting on 09.11.2026:
 
-Offen bleiben Hardware, reale Datensätze, konkrete KI-Pipeline und Lizenzen der
-Gewichte, Genauigkeitsziele, Ziel-Roboterschema, POI-Darstellung der Ladestation,
-verbindliche Sicherheitsabstände und Referenzmessverfahren.
+1. Overlay manually surveyed reference data on the stitched images.
+2. Move the code to the Zauberzeug repository.
+3. Keep updating the software to the agreed changes.
 
-## Sicherheitszonen
+Technical:
 
-`farm_mapping.safety` leitet Sperrzonen von Hindernissen und explizit nicht
-befahrbaren Objekten ab. Metrische projizierte Quell-CRS werden direkt verwendet;
-sonst dient eine lokale azimutale äquidistante Projektion als Berechnungs-CRS.
-Originalgeometrien bleiben unverändert. Abgeleitete Zonen werden deterministisch
-neu berechnet und separat exportiert; Distanzregeln liegen im Projekt und in der
-Undo-/Redo-Historie. Überlappungen bleiben Sperrzonen; eine Berechnung konfliktfreier
-befahrbarer Navigationsflächen ist noch nicht implementiert.
+4. Add a **charging station** point type (it will always be on the map).
+5. Compare pre-trained AI models against a hand-labelled reference set.
+6. Test full offline use in a browser without network, on Linux and macOS.
+7. Agree the target robot format (Feldfreund schema).
 
-## Prüfstand
+## 6. Open questions
 
-12 Tests bestanden, einschließlich Meter-Puffern aus geografischen und US-Fuß-CRS,
-0-m-Puffern, Originaldatenerhalt und Freigabeinvalidierung. Shapely verwendet nun
-`shapely.transform(..., interleaved=False)` ohne die bisherige Deprecation-Warnung.
-Die Polygonanzeige verwendet die installierte NiceGUI-API `generic_layer('geoJSON')`.
-Der Nutzer hat den ersten UI-Stand unter Linux gestartet. Die neue UI und Offline-
-sowie macOS-Validierung stehen aus. NiceGUI meldet Serverstart, ein lokaler HTTP-
-Aufruf aus der eingeschränkten Ausführungsumgebung schlug jedoch fehl.
-Keine Erkennungs- oder Positionsgenauigkeit wird behauptet.
+- Which extra area types are needed (headlands, gates, no-go zones, …)?
+- Target accuracy: the company named **< 10 cm** as ideal. How should it be measured?
+  (The old check-point tool was removed on 09.11.2026; it is in Git history, commit `10c45b4`.)
+- Hardware, real datasets, licence of any future model weights.
+- Autosave vs. the manual **Save project** button.
+
+## 7. Current status
+
+- 60 automatic tests pass (`python -m pytest`).
+- The full flow was checked in the browser on macOS on 09.11.2026: open map, flight
+  form, draw, detect, accept, edit, undo, save.
+- Not yet checked: real orthomosaics from the company, offline browser test, Linux.

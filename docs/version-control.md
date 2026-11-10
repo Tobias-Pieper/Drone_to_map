@@ -1,52 +1,55 @@
-# Versionsverwaltung mit Git und GitHub
+# Version control with Git and GitHub
 
-Git speichert lokale Entwicklungsstände; GitHub hält eine entfernte Kopie.
-`main` enthält den geprüften Hauptstand. Größere Änderungen entstehen auf einem
-eigenen Branch und können vor dem Zusammenführen als Pull Request geprüft werden.
+**Git** keeps the history of the code on your computer. **GitHub** keeps a copy online.
 
-## Erstes Repository
+- `main` is the checked, working version.
+- Bigger changes are made on their own **branch** and can be reviewed as a
+  **pull request** before they are merged into `main`.
 
-Alle Befehle im Projektordner ausführen. Zuerst Git mit Hauptbranch `main`
-initialisieren und die geplanten Dateien vor dem Commit prüfen:
+Current setup: the repository is https://github.com/Tobias-Pieper/Drone_to_map.
+The new UI is on the branch `feature/new-ui`.
+
+## 1. First-time setup (only once)
+
+Run all commands inside the project folder. Create the repository with `main` as
+the main branch and check which files will be added:
 
 ```bash
 git init -b main
 git status --short
-git add .gitignore pyproject.toml README.md CHANGELOG.md Projektplan_Farm_Mapping_KI.md src tests examples docs
+git add .gitignore pyproject.toml README.md CHANGELOG.md Projektplan_Farm_Mapping_KI.md src tests docs
 git diff --cached --stat
 ```
 
-Tests ausführen und den geprüften Ausgangsstand festhalten:
+Run the tests, then save this first version:
 
 ```bash
 .venv/bin/python -m pytest -q
 git commit -m "feat: add offline farm mapping prototype with polygon editing"
 ```
 
-Bei GitHub anmelden. Zugangsdaten ausschließlich im GitHub-Anmeldeablauf eingeben,
-nicht in Projektdateien oder Chatnachrichten:
+Log in to GitHub. Type your password only in GitHub's own login, never into project
+files or chat messages:
 
 ```bash
 gh auth login -h github.com
 ```
 
-Ein privates Repository erstellen, es als `origin` verbinden und den lokalen
-Hauptbranch hochladen. Dieser Befehl veröffentlicht den bisherigen Code im
-privaten GitHub-Repository des angemeldeten Accounts:
+Create a **private** repository, connect it as `origin` and upload the code:
 
 ```bash
 gh repo create Drone_to_map --private --source=. --remote=origin --push
 ```
 
-## Weitere Entwicklung
+## 2. Everyday work
 
-Vor einem zusammengehörigen Arbeitsschritt einen Branch anlegen:
+Before starting a piece of work, create a branch:
 
 ```bash
-git switch -c feature/beschreibender-name
+git switch -c feature/short-description
 ```
 
-Nach Änderungen Tests ausführen und den Unterschied prüfen:
+After your changes, run the tests and look at what changed:
 
 ```bash
 .venv/bin/python -m pytest -q
@@ -54,54 +57,58 @@ git diff
 git status --short
 ```
 
-Die zugehörigen Dateien gezielt mit `git add DATEIPFAD` vormerken.
-Einen kleinen, verständlich beschriebenen Commit erstellen und den Branch sichern:
+Add only the files that belong to this change (`git add FILE_PATH`), then make a
+small commit with a clear message and upload the branch:
 
 ```bash
-git commit -m "feat: describe the implemented change"
+git commit -m "feat: describe the change"
 git push -u origin HEAD
 ```
 
-`feat:` bezeichnet Funktionen, `fix:` Fehlerkorrekturen und `docs:` Dokumentation.
-Nach dem Push kann auf GitHub ein Pull Request nach `main` erstellt werden.
-Keine erfundene Feingranularität: Ein Commit umfasst einen tatsächlich geprüften,
-zusammengehörigen Entwicklungsstand.
+Message prefixes: `feat:` new feature, `fix:` bug fix, `docs:` documentation.
+After pushing, open a pull request into `main` on GitHub.
+One commit = one change that belongs together and has been tested.
 
-## Historie und Rücknahme
+## 3. History and undoing changes
 
-Die letzten Änderungen mit ihren Commit-IDs anzeigen:
+Show the last changes with their commit IDs:
 
 ```bash
 git log --oneline --decorate -15
 ```
 
-Einen bestimmten Stand ansehen:
+Look at one commit:
 
 ```bash
 git show COMMIT_ID
 ```
 
-Eine bereits veröffentlichte Änderung durch einen neuen Gegen-Commit zurücknehmen
-und diesen hochladen. Dafür vorher sicherstellen, dass keine ungespeicherten
-Arbeitsänderungen vorhanden sind. Bei abhängigen Änderungen können Konflikte
-auftreten, die geprüft werden müssen:
+Undo a change that is already on GitHub by creating a new "opposite" commit, then
+upload it. Make sure you have no unsaved changes first. If later changes depend on
+it, Git may report conflicts that you need to resolve:
 
 ```bash
 git revert COMMIT_ID
 git push
 ```
 
-Die bestehende Historie bleibt dabei erhalten. Ungeprüfte `reset --hard`- oder
-Force-Push-Befehle sind für diesen normalen Rücknahmeablauf nicht nötig.
+The history stays complete. Dangerous commands like `git reset --hard` or force-push
+are not needed for this.
 
-## Was gesichert wird
+Example: the removed check-point/accuracy tool can be looked at again with
+`git show 10c45b4`.
 
-Code, Tests, Dokumentation und synthetischer Demo-Generator gehören in Git.
-`data/`, TIFFs, `.venv/`, `workspace/` und lokale Zugangsdaten sind ausgeschlossen.
-Die bearbeitete Karte liegt derzeit in `workspace/project.json`; die Original-TIFFs
-liegen in `data/`. Beide getrennt sichern, einschließlich zusammengehöriger
-Originaldaten. Die Projektdatei referenziert den Originalpfad und eine Prüfsumme.
-Ein Wiederherstellen des Codes ändert gespeicherte Kartenprojekte nicht automatisch.
+## 4. What is (and is not) saved in Git
 
-Das Repository erhält noch keine willkürlich ausgewählte Lizenz: Vor einer
-öffentlichen Weitergabe muss die gewünschte Open-Source-Lizenz festgelegt werden.
+| In Git | Not in Git (back up separately!) |
+|---|---|
+| Code (`src/`), tests, docs, `README.md`, `pyproject.toml` | `data/` (drone images, `.tif`) |
+| | `workspace/` (saved projects, previews) |
+| | `.venv/` (installed packages) |
+| | passwords, `.env` files |
+
+A project file stores the path and checksum of its original GeoTIFF, so always back
+up the project **together with** its drone image. Restoring old code does not change
+saved projects.
+
+No open-source licence has been chosen yet. Decide on one before sharing the code publicly.

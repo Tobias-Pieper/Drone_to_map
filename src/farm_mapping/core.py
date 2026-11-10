@@ -54,10 +54,9 @@ class Project:
     raster_path: str
     raster: dict
     features: list = field(default_factory=list)
-    safety_distances: dict = field(default_factory=lambda: {'water': 1.0, 'tree': 0.0})
     flight: dict = field(default_factory=dict)
-    reference_points: list = field(default_factory=list)
-    measurements: dict = field(default_factory=dict)
+    description: str = ''
+    tags: list = field(default_factory=list)
     approved: bool = False
     revision: int = 0
     schema_version: int = 1
@@ -65,20 +64,17 @@ class Project:
     _redo: list = field(default_factory=list, repr=False)
 
     def snapshot(self):
-        return deepcopy({'features': self.features, 'safety_distances': self.safety_distances})
+        return deepcopy({'features': self.features})
 
-    def edit(self, features=None, safety_distances=None):
+    def edit(self, features=None):
         proposed = deepcopy(self.features if features is None else features)
         for feature in proposed:
             validate_feature(feature)
         if len({f['id'] for f in proposed}) != len(proposed):
             raise ValueError('Doppelte Objekt-ID.')
-        distances = dict(self.safety_distances if safety_distances is None else safety_distances)
-        if any(not math.isfinite(v) or v < 0 for v in distances.values()):
-            raise ValueError('Abstände müssen endlich und nicht negativ sein.')
         self._undo.append(self.snapshot())
         self._redo.clear()
-        self.features, self.safety_distances = proposed, distances
+        self.features = proposed
         self.invalidate()
 
     def invalidate(self):
@@ -98,7 +94,7 @@ class Project:
         if source:
             target.append(self.snapshot())
             state = source.pop()
-            self.features, self.safety_distances = state['features'], state['safety_distances']
+            self.features = state['features']
             self.invalidate()
 
     def approve(self):
@@ -117,6 +113,7 @@ class Project:
             validate_feature(f)
             f['geometry'] = mapping(project_geometry(shape(f['geometry']), self.raster['crs'], 'EPSG:4326'))
         return {'type': 'FeatureCollection', 'features': features, 'farm_mapping': {
+            'description': self.description, 'tags': list(self.tags),
             'source_crs': self.raster['crs'], 'approved': self.approved,
             'revision': self.revision, 'format': 'neutral-draft-v1',
             'robot_schema_verified': False}}
@@ -142,6 +139,9 @@ class Project:
         data = json.loads(path.read_text())
         if data.get('schema_version') != 1:
             raise ValueError('Unbekannte Projektversion.')
+        # Older project files: safety distances (now robot-specific) and the removed check-point evaluation.
+        for old_key in ('safety_distances', 'reference_points', 'measurements'):
+            data.pop(old_key, None)
         result = cls(**data)
         CRS.from_user_input(result.raster['crs'])
         for f in result.features:

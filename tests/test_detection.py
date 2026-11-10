@@ -122,3 +122,15 @@ def test_regular_tree_grid_is_a_whole_work_area(tmp_path):
     settings=DetectionSettings(max_dimension=200,detect_orchards=False,grouping_distance_m=0)
     simple=ColorBaseline().detect(p.raster_path,p.raster['sha256'],settings)
     assert not any(f['properties']['subcategory']=='orchard' for f in simple.features)
+
+
+def test_accept_single_suggestions_one_by_one(scene):
+    result=ColorBaseline().detect(scene.raster_path,scene.raster['sha256'],DetectionSettings(max_dimension=128,minimum_area_m2=1))
+    first=result.features[0]['id']
+    assert accept_proposals(scene,result,{first})==1
+    assert [f['id'] for f in scene.features]==[first]
+    with pytest.raises(ValueError,match='bereits'):
+        accept_proposals(scene,result,{first})
+    rest={f['id'] for f in result.features[1:]}
+    accept_proposals(scene,result,rest)
+    assert first in {f['id'] for f in scene.features}
