@@ -41,7 +41,7 @@ Other files are rejected with a message.
 
 ## 3. The pipeline, step by step
 
-File: `baseline.py` (`ColorBaseline.detect`). Method name: `rgb-groups-v8`.
+File: `baseline.py` (`ColorBaseline.detect`). Method name: `rgb-groups-v9`.
 
 | # | Step | What happens | Code |
 |---|---|---|---|
@@ -53,7 +53,7 @@ File: `baseline.py` (`ColorBaseline.detect`). Method name: `rgb-groups-v8`.
 | 6 | Join pieces | Pieces of the same class closer than **1 m** are joined; holes up to 20 m² are filled. | `consolidate` |
 | 7 | Bright spots inside fields | A small bright patch surrounded by field is probably dry soil, not a road, so it joins the field. Long bright strips, strips touching the image edge and areas next to buildings stay paths. | `resolve_bright_interiors` |
 | 8 | Crop rows | Looks for repeating stripes (direction + spacing, 0.6–6 m) in ~12 m windows using a Fourier transform. Where rows are found, colour gaps inside the field are filled so it stays one piece. | `rows.py` |
-| 9 | Combine & smooth | Nearby field parts are combined (radius 3 m); edges are smoothed (radius 0.5 m) to remove small notches and spikes. | `coherent_fields`, `smooth_fields` |
+| 9 | Combine & smooth | Nearby field parts are combined (radius 3 m); edges are smoothed (radius 1.5 m) to remove small notches and spikes. | `coherent_fields`, `smooth_fields` |
 | 10 | Structure groups | A big field is split into parts with different row patterns (direction, spacing, colour). Each group gets its own colour. Green = vegetation without clear rows, brown = orchard, other colours = row groups. | `groups.py` |
 | 11 | Output | Largest first, max **300** suggestions. Each gets a category, subcategory and a review reason. | `baseline.py` |
 
@@ -83,7 +83,7 @@ defaults; there are no buttons to change them.
 | `max_features` | 300 | max number of suggestions |
 | `grouping_distance_m` | 1 m | join pieces closer than this |
 | `field_context_radius_m` | 3 m | combine field parts / judge bright spots |
-| `outline_smoothing_m` | 0.5 m | edge smoothing radius |
+| `outline_smoothing_m` | 1.5 m | edge smoothing radius |
 | `detect_orchards` | on | orchard rule (step 5) |
 | `reconsider_bright_interiors` | on | bright-spot rule (step 7) |
 | `detect_rows` | on | crop-row rule (step 8) |
@@ -91,7 +91,8 @@ defaults; there are no buttons to change them.
 
 ## 4. What is stored with each suggestion
 
-- `review_status = auto_detected`, `review_flag = true`, `traversability = unknown`.
+- `review_status = auto_detected`, `review_flag = true`. Paths default to
+  `traversability = traversable`; other suggestions default to `unknown`.
 - A **review reason** (currently in German), e.g. "Rötliche Fläche; Dach nur vermutet"
   (reddish area; roof only assumed).
 - Structure group info: `structure_group`, `structure_type`, `structure_color`,
@@ -141,3 +142,20 @@ All numbers are from the two development images and are **not** accuracy figures
 Removed on 09.11.2026 because they were never used by the app: the shadow option
 (`appearance.py`), the orange "review overlay" layer and the unused `Detector` interface.
 They are still in Git history (commit `10c45b4`).
+
+## Automatic contour simplification
+
+Detection uses a fixed 0.50 m boundary tolerance to reduce redundant vertices.
+The simplifier preserves holes, polygon parts, and shared
+boundaries, and prevents new overlaps and expansion outside valid raster data.
+When these constraints prevent simplification, the original outline is retained.
+The detection metadata records the tolerance and vertex counts before and after.
+This applies to new proposals; existing saved projects are not rewritten.
+
+Field outlines also use a fixed 2 m detail scale to remove small notches and spurs,
+with at most 3% area change before final simplification. The editor offers a single
+"Simplify outline" action for existing polygons, with Undo support.
+
+Shared boundaries between touching work areas (including orchards) are simplified
+together with a fixed 0.50 m scale. Both sides are updated in one undoable edit,
+without changing their combined footprint. Obstacles and paths stay protected.

@@ -129,3 +129,33 @@ def test_open_broken_strip_uses_surrounding_field_support():
     result, included = resolve_bright_interiors([(field, 1), (strip, 2)], box(-5,-5,35,35), 1, 3)
     assert included and unary_union(included).equals(strip)
     assert not any(label == 2 for _, label in result)
+
+
+@pytest.mark.parametrize('factor', [1, .3048])
+def test_default_smoothing_removes_deep_narrow_notch_and_preserves_blockers(factor):
+    from shapely.affinity import scale
+    from farm_mapping.detection import DetectionSettings
+    from farm_mapping.detection.structure import smooth_fields
+    valid = box(0, 0, 40, 40)
+    notch = box(19, 35, 21, 41)
+    field = valid.difference(notch)
+    convert = lambda g: scale(g, xfact=1/factor, yfact=1/factor, origin=(0, 0))
+    fields = lambda result: unary_union([g for g, label in result if label == 1])
+    old = fields(smooth_fields([(convert(field), 1)], convert(valid), factor, .5))
+    new = fields(smooth_fields([(convert(field), 1)], convert(valid), factor,
+                               DetectionSettings().outline_smoothing_m))
+    interior = convert(box(19.5, 36, 20.5, 39))
+    assert old.intersection(interior).area == 0
+    assert new.covers(interior)
+    hole = box(10, 10, 12, 12)
+    building = box(19, 35, 21, 40)
+    road = box(0, 20, 4, 22)
+    source = valid.difference(unary_union([notch, hole, road]))
+    result = smooth_fields([(convert(source), 1), (convert(building), 3), (convert(road), 2)],
+                           convert(valid), factor, DetectionSettings().outline_smoothing_m)
+    smoothed = fields(result)
+    assert smoothed.is_valid
+    assert smoothed.intersection(convert(unary_union([hole, building, road]))).area < 1e-8
+    assert smoothed.difference(convert(valid)).area < 1e-8
+    assert any(label == 3 and g.equals(convert(building)) for g, label in result)
+    assert any(label == 2 and g.equals(convert(road)) for g, label in result)

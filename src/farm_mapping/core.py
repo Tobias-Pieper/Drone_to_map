@@ -42,7 +42,8 @@ def make_feature(geometry, category='work_area', subcategory='field', **properti
     identifier = str(uuid4())
     result = {'type': 'Feature', 'id': identifier, 'geometry': mapping(geometry), 'properties': {
         'id': identifier, 'category': category, 'subcategory': subcategory,
-        'traversability': 'unknown', 'review_status': 'manually_edited',
+        'traversability': 'traversable' if category == 'navigable_area' else 'unknown',
+        'review_status': 'manually_edited',
         'review_flag': True, **properties}}
     validate_feature(result)
     return result

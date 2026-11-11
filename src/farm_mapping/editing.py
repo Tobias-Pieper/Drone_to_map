@@ -84,3 +84,41 @@ def insert_vertex(project, feature_id, part_index, ring_index, edge_index):
     feature['geometry'] = {'type': geometry['type'], 'coordinates': coordinates}
     feature['properties']['review_status'] = 'manually_edited'
     project.edit(features)
+
+
+def remove_vertex(project, feature_id, part_index, ring_index, vertex_index):
+    """Remove one corner in source coordinates, preserving rings and history."""
+    features = deepcopy(project.features)
+    feature = next((f for f in features if f['id'] == feature_id), None)
+    if feature is None:
+        raise ValueError('The polygon is no longer available.')
+
+    def mutable(value):
+        return [mutable(item) for item in value] if isinstance(value, (tuple, list)) else value
+
+    geometry = feature['geometry']
+    coordinates = mutable(geometry['coordinates'])
+    parts = coordinates if geometry['type'] == 'MultiPolygon' else [coordinates]
+    if min(part_index, ring_index, vertex_index) < 0:
+        raise ValueError('Invalid corner.')
+    try:
+        ring = parts[part_index][ring_index]
+        if vertex_index >= len(ring) - 1:
+            raise IndexError
+    except IndexError as exc:
+        raise ValueError('Invalid corner.') from exc
+    if len(ring) <= 4:
+        if ring_index == 0:
+            raise ValueError('A polygon ring needs at least three corners.')
+        # The final three corners represent the entire hole, not an exterior.
+        del parts[part_index][ring_index]
+    else:
+        del ring[vertex_index]
+        ring[-1] = list(ring[0])
+    changed = {'type': geometry['type'], 'coordinates': coordinates}
+    polygon = shape(changed)
+    if polygon.is_empty or not polygon.is_valid:
+        raise ValueError('Removing this corner would create an invalid polygon.')
+    feature['geometry'] = changed
+    feature['properties']['review_status'] = 'manually_edited'
+    project.edit(features)

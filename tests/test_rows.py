@@ -88,7 +88,9 @@ def test_pipeline_row_toggle_adds_work_area_and_review_evidence(tmp_path):
     assert before.metadata['row_region_count']==0
     assert after.metadata['row_added_area_m2']>0
     assert before.metadata['run_id']!=after.metadata['run_id']
-    assert all(f['properties']['traversability']=='unknown' for f in after.features)
+    assert all(f['properties']['traversability'] ==
+               ('traversable' if f['properties']['category'] == 'navigable_area' else 'unknown')
+               for f in after.features)
 
     # Group identities and display colors must survive real project storage/undo.
     from farm_mapping.detection import accept_proposals

@@ -21,8 +21,9 @@ from .base import DetectionResult, DetectionSettings
 from .structure import crown_candidates, regular_orchards, consolidate, polygon_parts, coherent_fields, smooth_fields, resolve_bright_interiors
 from .rows import row_regions, apply_row_regions
 from .groups import partition_fields
+from .contours import simplify_candidates
 
-METHOD = 'rgb-groups-v8'
+METHOD = 'rgb-groups-v9'
 # Labels describe suggested semantic classes; each always carries a review reason.
 CLASSES = {
     1: ('work_area', 'field', 'Vegetation bzw. regelmäßige Reihenstruktur mit räumlich zusammengefassten Teilflächen; helle Innenbereiche und Zwischenräume können einbezogen sein. Grenzen und mögliche Wege prüfen; Arbeitsfläche nicht nachgewiesen.'),
@@ -131,10 +132,11 @@ class ColorBaseline:
             candidates = partition_fields(candidates, descriptors, affine, width, height, factor)
         else:
             candidates = [(g,label,{}) for g,label in candidates]
+        candidates, contour_metadata = simplify_candidates(candidates, source_crs, footprint)
         candidates.sort(key=lambda item: (-item[0].area, item[1], item[0].wkb_hex))
         metadata = {'method': METHOD, 'parameters': asdict(settings), 'input_sha256': checksum,
                     'source_crs': source_crs, 'analysis_size': [width, height],
-                    'analysis_pixel_area_m2': pixel_area,
+                    'analysis_pixel_area_m2': pixel_area, **contour_metadata,
                     'crown_candidate_count': len(crowns), 'orchard_candidate_count': len(orchards),
                     'software_version': __version__, 'numpy_version': np.__version__,
                     'rasterio_version': rasterio.__version__, 'python_version': platform.python_version(),

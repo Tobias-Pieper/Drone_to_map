@@ -14,7 +14,7 @@ class DetectionSettings:
     grouping_distance_m: float = 1.0
     detect_orchards: bool = True
     field_context_radius_m: float = 3.0
-    outline_smoothing_m: float = 0.5
+    outline_smoothing_m: float = 1.5
     reconsider_bright_interiors: bool = True
     detect_rows: bool = True
     separate_structure_groups: bool = True
@@ -73,7 +73,8 @@ def accept_proposals(project: Project, result: DetectionResult, ids=None):
             continue
         feature['geometry'] = mapping(unary_union(parts))
         feature['properties'].update(review_status='auto_detected', review_flag=True,
-                                     traversability='unknown', detection_run_id=run_id,
+                                     traversability=('traversable' if feature['properties']['category'] == 'navigable_area'
+                                                     else 'unknown'), detection_run_id=run_id,
                                      detection_metadata=deepcopy(result.metadata))
         validate_feature(feature)
         additions.append(feature)

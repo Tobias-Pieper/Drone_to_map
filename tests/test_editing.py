@@ -89,3 +89,88 @@ def test_insert_hole_and_second_part_and_invalid_edge():
         with pytest.raises(ValueError):
             insert_vertex(p, identifier, *indices)
         assert p.snapshot() == before
+
+
+@pytest.mark.parametrize('index', [0, 2, 3])
+def test_remove_corner_closes_ring_and_supports_undo_redo(index, tmp_path):
+    from farm_mapping.editing import remove_vertex
+    p = sample(box(11, 48, 11.001, 48.001))
+    before = deepcopy(p.features)
+    p.approve()
+    identifier = p.features[0]['id']
+    remove_vertex(p, identifier, 0, 0, index)
+    changed = shape(p.features[0]['geometry'])
+    assert changed.is_valid and len(changed.exterior.coords) == 4
+    assert changed.exterior.coords[0] == changed.exterior.coords[-1]
+    assert not p.approved
+    p.save(tmp_path / 'removed.json')
+    assert shape(Project.load(tmp_path / 'removed.json').features[0]['geometry']).equals_exact(changed, 0)
+    p.undo()
+    assert p.features[0]['geometry'] == before[0]['geometry']
+    p.redo()
+    assert shape(p.features[0]['geometry']).equals_exact(changed, 0)
+    snapshot, revision, history = p.snapshot(), p.revision, len(p._undo)
+    with pytest.raises(ValueError, match='three corners'):
+        remove_vertex(p, identifier, 0, 0, 0)
+    assert (p.snapshot(), p.revision, len(p._undo)) == (snapshot, revision, history)
+
+
+def test_remove_from_hole_and_second_part_and_reject_bad_indices():
+    from farm_mapping.editing import remove_vertex
+    polygon = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)],
+                      holes=[[(2, 2), (4, 2), (4, 4), (2, 4)]])
+    feature = make_feature(MultiPolygon([polygon, box(20, 0, 30, 10)]))
+    p = Project('Remove', '', {'crs': 'EPSG:32632'}, features=[feature])
+    remove_vertex(p, feature['id'], 0, 1, 0)
+    remove_vertex(p, feature['id'], 1, 0, 2)
+    geometry = shape(p.features[0]['geometry'])
+    assert len(geometry.geoms) == 2
+    assert len(geometry.geoms[0].interiors) == 1
+    assert len(geometry.geoms[0].interiors[0].coords) == 4
+    assert len(geometry.geoms[1].exterior.coords) == 4
+    before = p.snapshot()
+    for indices in [(0, 0, 99), (-1, 0, 0), (99, 0, 0), (0, 99, 0)]:
+        with pytest.raises(ValueError, match='Invalid corner'):
+            remove_vertex(p, feature['id'], *indices)
+        assert p.snapshot() == before
+
+
+def test_removing_corner_cannot_cut_through_a_hole():
+    from farm_mapping.editing import remove_vertex
+    polygon = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)],
+                      holes=[[(7, 7), (9, 7), (9, 9), (7, 9)]])
+    feature = make_feature(polygon)
+    p = Project('Remove', '', {'crs': 'EPSG:32632'}, features=[feature])
+    before, revision = p.snapshot(), p.revision
+    with pytest.raises(ValueError, match='invalid polygon'):
+        remove_vertex(p, feature['id'], 0, 0, 2)
+    assert p.snapshot() == before and p.revision == revision
+
+
+@pytest.mark.parametrize('multipart', [False, True])
+def test_remove_last_hole_corners_fills_hole_and_can_undo(multipart, tmp_path):
+    from farm_mapping.editing import remove_vertex
+    hole = [(2, 2), (4, 2), (3, 4)]
+    other_hole = [(6, 6), (8, 6), (8, 8), (6, 8)]
+    polygon = Polygon([(0, 0), (10, 0), (10, 10), (0, 10)], [hole, other_hole])
+    geometry = MultiPolygon([box(-20, 0, -10, 10), polygon]) if multipart else polygon
+    feature = make_feature(geometry)
+    p = Project('Fill hole', '', {'crs': 'EPSG:32632'}, features=[feature])
+    before = deepcopy(p.features)
+    p.approve()
+    remove_vertex(p, feature['id'], 1 if multipart else 0, 1, 0)
+    changed = shape(p.features[0]['geometry'])
+    selected = changed.geoms[1] if multipart else changed
+    assert changed.is_valid
+    assert len(selected.interiors) == 1
+    assert Polygon(selected.interiors[0]).equals(Polygon(other_hole))
+    assert changed.area == pytest.approx(geometry.area + Polygon(hole).area)
+    assert not p.approved
+    if multipart:
+        assert changed.geoms[0].equals_exact(geometry.geoms[0], 0)
+    p.save(tmp_path / 'filled.json')
+    assert shape(Project.load(tmp_path / 'filled.json').features[0]['geometry']).equals_exact(changed, 0)
+    p.undo()
+    assert p.features[0]['geometry'] == before[0]['geometry']
+    p.redo()
+    assert shape(p.features[0]['geometry']).equals_exact(changed, 0)

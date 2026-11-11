@@ -14,7 +14,9 @@ from fastapi import Response
 from nicegui import app, ui, run
 from .core import Project, CATEGORIES, make_feature, project_geometry, file_hash
 from .raster import open_project, preview, ensure_raster_summary
-from .editing import vertex_positions, move_vertex, edge_midpoints, insert_vertex
+from .editing import vertex_positions, move_vertex, edge_midpoints, insert_vertex, remove_vertex
+from .detection.contours import simplify_project_outline
+from .generalization import _footprint
 from .detection import ColorBaseline, accept_proposals
 from .tiles import MAX_ZOOM, register, render_tile
 GREEN, CYAN, ORANGE, RED = '#2F6B3A', '#0E7490', '#C2410C', '#B42318'
@@ -137,6 +139,7 @@ body {{ background: #F4F5F2; color: #1B1F1C;
            font-size: 13px; cursor: pointer; }}
 .fm-poly:hover {{ background: #F4F5F2; }}
 .fm-poly.active {{ background: #E9F4F7; }}
+.farm-vertex-handle {{ background: #2563eb; border: 2px solid white; border-radius: 50%; }}
 .farm-insert-label {{ background: transparent; border: none; box-shadow: none; color: white; font-weight: bold;
                      font-size: 16px; }}
 .leaflet-draw {{ display: none; }}
@@ -168,6 +171,7 @@ def main():
         selection_event = 'farm-selection-' + str(uuid4())
         proposal_event = 'farm-proposal-' + str(uuid4())
         insert_event = 'farm-insert-' + str(uuid4())
+        remove_event = 'farm-remove-' + str(uuid4())
         ui.add_css(CSS)
         ui.page_title('Farm Mapping')
 
@@ -366,9 +370,11 @@ def main():
                     notes = ui.input(placeholder='optional').props('outlined dense').classes('w-full fm-input')
                 review_hint = ui.label().classes('text-amber-800 text-sm')
                 with ui.row().classes('w-full items-center justify-between no-wrap'):
-                    ui.label('Move corners').classes('text-sm')
+                    ui.label('Move corners').classes('text-sm').tooltip(
+                        'Drag to move · Right-click a corner to remove · Undo to restore')
                     edit_vertices = ui.switch(value=False, on_change=lambda: guard(render_vertices)).props(
                         'color=cyan-9 dense')
+                button('Simplify outline', lambda: guard(simplify_outline)).classes('w-full')
                 with ui.row().classes('w-full no-wrap gap-2'):
                     button('Apply', lambda: guard(update), 'primary').classes('grow')
                     button('Delete', lambda: guard(delete), 'danger').classes('grow')
@@ -519,7 +525,7 @@ def main():
             elif state['tool'] == 'draw':
                 text = 'Click to place corners · click the first corner to finish'
             else:
-                text = 'Drag corners · blue + adds a point' if edit_vertices.value and selected.value else ''
+                text = 'Drag to move · Right-click a corner to remove · Blue midpoint adds a corner' if edit_vertices.value and selected.value else ''
             hint.set_text(text)
 
         # ---------- open files ----------
@@ -736,7 +742,8 @@ def main():
                 state['layers'].append(layer)
                 layer.run_method(':on', json.dumps('click'),
                                  f'e => emitEvent({json.dumps(selection_event)}, {json.dumps(f["id"])})')
-            selected.set_options({f['id']: f"{f['properties']['subcategory']} · {f['id'][:8]}" for f in p.features})
+            selected.set_options({f['id']: f"{f['properties']['subcategory']} · {f['id'][:8]}" for f in p.features},
+                                 value=selected.value if any(f['id'] == selected.value for f in p.features) else None)
             render_polygon_list()
             render_vertices()
             mark_changed()
@@ -772,9 +779,17 @@ def main():
                 return
             for part, ring, index, coordinate in vertex_positions(feature, p.raster['crs']):
                 marker = m.marker(latlng=(coordinate[1], coordinate[0]), options={'draggable': True})
+                marker.run_method(':setIcon',
+                                  "L.divIcon({className:'farm-vertex-handle',html:'',iconSize:[10,10],iconAnchor:[5,5]})")
                 state['vertices'].append(marker)
                 payload = json.dumps({'id': feature['id'], 'part': part, 'ring': ring,
                                       'index': index, 'revision': p.revision})
+                marker.run_method('bindTooltip',
+                                  'Drag to move · Right-click to remove' +
+                                  (' · The last three corners remove the hole' if ring > 0 else ''))
+                marker.run_method(':on', json.dumps('contextmenu'),
+                                  f'e => {{L.DomEvent.stop(e.originalEvent); '
+                                  f'emitEvent({json.dumps(remove_event)}, {payload});}}')
                 marker.run_method(':on', json.dumps('dragend'),
                                   f'e => {{const p=e.target.getLatLng(); '
                                   f'emitEvent({json.dumps(vertex_event)}, '
@@ -785,13 +800,24 @@ def main():
                     {'radius': 9, 'color': '#ffffff', 'weight': 2,
                      'fillColor': '#2563eb', 'fillOpacity': 1, 'bubblingMouseEvents': False}])
                 state['vertices'].append(marker)
-                marker.run_method('bindTooltip', '+', {'permanent': True, 'direction': 'center',
-                                                       'className': 'farm-insert-label'})
+                marker.run_method('bindTooltip', 'Add corner', {'direction': 'top'})
                 payload = json.dumps({'id': feature['id'], 'part': part, 'ring': ring,
                                       'index': index, 'revision': p.revision})
                 marker.run_method(':on', json.dumps('click'),
                                   f'e => emitEvent({json.dumps(insert_event)}, {payload})')
             update_hint()
+
+        def vertex_removed(e):
+            try:
+                p = project()
+                data = e.args
+                if data['revision'] != p.revision:
+                    raise ValueError('The map has changed. Please select the corner again.')
+                remove_vertex(p, data['id'], data['part'], data['ring'], data['index'])
+                refresh()
+            finally:
+                render_vertices()
+        ui.on(remove_event, lambda e: guard(lambda: vertex_removed(e)))
 
         def vertex_inserted(e):
             try:
@@ -832,6 +858,21 @@ def main():
             refresh()
             selected.value = feature['id']
         m.on('draw:created', lambda e: guard(lambda: drawn(e)))
+
+        def simplify_outline():
+            p = project()
+            if not selected.value:
+                raise ValueError('Please select a polygon.')
+            identifier = selected.value
+            target = next(f for f in p.features if f['id'] == identifier)
+            before, after, tolerance = simplify_project_outline(p, identifier, _footprint(p, target))
+            if after == before:
+                ui.notify('No further reduction is possible within the default limits.')
+                return
+            refresh()
+            selected.set_value(identifier)
+            ui.notify(f'Outline simplified: {before} → {after} corners ({tolerance:g} m). '
+                      'Click again for a stronger simplification, or Undo to revert.')
 
         def update():
             p = project()

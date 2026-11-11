@@ -41,7 +41,8 @@ def test_detection_classes_georeference_and_provenance(scene):
         assert geom.bounds[3] <= 5330000 - .4
         props = feature['properties']
         assert props['review_status'] == 'auto_detected' and props['review_flag']
-        assert props['traversability'] == 'unknown' and 'confidence' not in props
+        assert props['traversability'] == ('traversable' if props['category'] == 'navigable_area' else 'unknown')
+        assert 'confidence' not in props
         assert props['detection_metadata']['input_sha256'] == scene.raster['sha256']
     again = ColorBaseline().detect(scene.raster_path,scene.raster['sha256'],settings)
     assert [f['id'] for f in again.features] == [f['id'] for f in result.features]
@@ -60,6 +61,8 @@ def test_accept_preserves_existing_and_supports_undo(scene,tmp_path):
     assert scene.features[0]['geometry'] == before[0]['geometry']
     assert scene.features[0]['properties']['notes']=='manual reference'
     for feature in scene.features[1:]:
+        props = feature['properties']
+        assert props['traversability'] == ('traversable' if props['category'] == 'navigable_area' else 'unknown')
         assert shape(feature['geometry']).intersection(shape(original['geometry'])).area == pytest.approx(0)
     with pytest.raises(ValueError,match='bereits'):
         accept_proposals(scene,result)
