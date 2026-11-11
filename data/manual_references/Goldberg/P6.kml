@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<kml xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:kml="http://www.opengis.net/kml/2.2" xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <Placemark>
+      <name>P6</name>
+      <description />
+      <Polygon>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>11.732274836666667,48.402454633333342,457.96620000000001
+11.732154035000001,48.402676261666663,457.90320000000003
+11.732153613333333,48.402676195000012,457.90119999999996
+11.732259265000001,48.40270769166667,457.37219999999996
+11.732259265000001,48.40270769166667,457.37219999999996
+11.732381401666665,48.402484951666665,457.38719999999995
+11.732274836666667,48.402454633333342,457.96620000000001</coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>

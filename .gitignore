@@ -5,7 +5,8 @@ __pycache__/
 workspace/
 
 # Local imagery, user projects and credentials
-data/
+data/*
+!data/manual_references/
 *.tif
 *.tiff
 .env

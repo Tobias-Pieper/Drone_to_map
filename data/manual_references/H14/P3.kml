@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<kml xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:kml="http://www.opengis.net/kml/2.2" xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <Placemark>
+      <name>P3</name>
+      <description />
+      <Polygon>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>11.729745981666667,48.405141023333336,459.00020000000001
+11.729757776666666,48.404873246666668,460.2362
+11.729757739999998,48.404873256666662,460.23320000000001
+11.729605578333334,48.404874276666668,460.65320000000003
+11.729600105000003,48.405135771666664,459.30619999999999
+11.729745981666667,48.405141023333336,459.00020000000001</coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>

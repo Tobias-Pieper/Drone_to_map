@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<kml xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:kml="http://www.opengis.net/kml/2.2" xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <Placemark>
+      <name>GCPs</name>
+      <description>GPSSTATUS: RTKFix
+STDDEVX: 0,01
+STDDEVY: 0,01
+STDDEVZ: 0,01
+HEIGHT: 463,2092
+LOCALDATE: 29.10.2026
+LOCALTIME: 15:36:55
+</description>
+      <Point>
+        <coordinates>11.729186484999998,48.404529850000003,463.20920000000001</coordinates>
+      </Point>
+    </Placemark>
+    <Placemark>
+      <name>GCPs</name>
+      <description>GPSSTATUS: RTKFix
+STDDEVX: 0,01
+STDDEVY: 0,01
+STDDEVZ: 0,01
+HEIGHT: 459,4802
+LOCALDATE: 29.10.2026
+LOCALTIME: 15:38:17
+</description>
+      <Point>
+        <coordinates>11.729035911666665,48.405490948333323,459.48019999999997</coordinates>
+      </Point>
+    </Placemark>
+    <Placemark>
+      <name>GCPs</name>
+      <description>GPSSTATUS: RTKFix
+STDDEVX: 0,01
+STDDEVY: 0,01
+STDDEVZ: 0,01
+HEIGHT: 457,7382
+LOCALDATE: 29.10.2026
+LOCALTIME: 15:39:24
+</description>
+      <Point>
+        <coordinates>11.730076435000001,48.405481363333337,457.73820000000001</coordinates>
+      </Point>
+    </Placemark>
+    <Placemark>
+      <name>GCPs</name>
+      <description>GPSSTATUS: RTKFix
+STDDEVX: 0,01
+STDDEVY: 0,01
+STDDEVZ: 0,01
+HEIGHT: 461,4672
+LOCALDATE: 29.10.2026
+LOCALTIME: 15:40:31
+</description>
+      <Point>
+        <coordinates>11.730255118333332,48.404567366666669,461.46719999999999</coordinates>
+      </Point>
+    </Placemark>
+  </Document>
+</kml>
