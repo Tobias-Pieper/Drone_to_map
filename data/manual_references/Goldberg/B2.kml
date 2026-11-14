@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<kml xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:kml="http://www.opengis.net/kml/2.2" xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <Placemark>
+      <name>B2</name>
+      <description />
+      <Polygon>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>11.732141831666668,48.402418219999987,458.45819999999998
+11.732034741666668,48.402391139999992,458.67519999999996
+11.731906241666666,48.402611793333342,458.89820000000003
+11.732014661666666,48.402640400000017,458.51320000000004
+11.732014886666665,48.402640378333331,458.5102
+11.732141831666668,48.402418219999987,458.45819999999998</coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>

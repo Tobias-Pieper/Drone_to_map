@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<kml xmlns:gx="http://www.google.com/kml/ext/2.2" xmlns:kml="http://www.opengis.net/kml/2.2" xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <Placemark>
+      <name>Obstacle</name>
+      <description />
+      <Polygon>
+        <outerBoundaryIs>
+          <LinearRing>
+            <coordinates>11.731818823333333,48.402839863333341,459.20919999999995
+11.731761549999998,48.40282564000001,459.47620000000001
+11.731761643333336,48.402825571666668,459.47719999999998
+11.731667003333335,48.402995748333311,459.91020000000003
+11.731681978333333,48.402999855000012,459.84820000000002
+11.731680098333333,48.403004023333338,459.85719999999998
+11.731719843333334,48.403012596666677,459.74419999999998
+11.731818823333333,48.402839863333341,459.20919999999995</coordinates>
+          </LinearRing>
+        </outerBoundaryIs>
+      </Polygon>
+    </Placemark>
+  </Document>
+</kml>
