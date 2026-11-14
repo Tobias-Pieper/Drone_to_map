@@ -102,6 +102,9 @@ body {{ background: #F4F5F2; color: #1B1F1C;
 .fm-thumb {{ width: 208px; height: 160px; border-radius: 10px; border: 1px solid #E3E6E1; background: #fff; }}
 .fm-loaded-ok {{ font-size: 14px; font-weight: 600; color: {GREEN}; }}
 .fm-loaded-name {{ font-size: 20px; font-weight: 700; margin-top: 6px; margin-bottom: 6px; }}
+.fm-drop-busy {{ position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center;
+                justify-content: center; gap: 10px; border-radius: 16px; background: rgba(250, 251, 249, .94); }}
+.fm-busy-title {{ font-size: 16px; font-weight: 700; }}
 .fm-drop-icon {{ width: 60px; height: 60px; border-radius: 16px; background: #E6F0E7; color: {GREEN};
                 display: flex; align-items: center; justify-content: center; }}
 .fm-form {{ width: 100%; display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; row-gap: 16px; }}
@@ -242,6 +245,14 @@ def main():
                                 button('Choose another file', lambda: uploader.run_method('pickFiles')).style(
                                     'pointer-events: auto; margin-top: 22px')
                         drop_loaded.set_visibility(False)
+                        # Loading overlay while a file is uploaded and opened (large GeoTIFFs take seconds).
+                        with ui.element('div').classes('fm-drop-busy') as drop_busy:
+                            ui.spinner(size='42px', color='green-9', thickness=4)
+                            busy_title = ui.label().classes('fm-busy-title')
+                            busy_detail = ui.label().classes('fm-muted')
+                        drop_busy.set_visibility(False)
+                        uploader.on('start', lambda: show_busy('Uploading file…',
+                                                               'Large drone images can take a few seconds.'))
                     flight_inputs = {}
                     with ui.column().classes('w-full gap-0') as flight_box:
                         ui.label('Flight details').classes('fm-h2').style('margin-bottom: 14px')
@@ -300,8 +311,8 @@ def main():
                     with ui.expansion('Advanced: open a local file path').classes('w-full fm-muted') as advanced:
                         path = ui.input('Local GeoTIFF or project JSON path').props('outlined dense').classes('w-full')
                         with ui.row():
-                            button('Open GeoTIFF', lambda: guard(load_raster))
-                            button('Open project', lambda: guard(load_project))
+                            button('Open GeoTIFF', lambda: open_file(path.value, kind='raster'))
+                            button('Open project', lambda: open_file(path.value, kind='project'))
                     advanced.set_visibility(os.environ.get('FARM_DEV') == '1')
                 with ui.element('div').classes('fm-card-foot'):
                     open_status = ui.label().classes('fm-muted grow')
@@ -545,7 +556,7 @@ def main():
                     with ui.column().classes('gap-0 grow'):
                         ui.label(Path(last['path']).name).style('font-size: 15px; font-weight: 700')
                         ui.label(last.get('summary', '')).classes('fm-sub')
-                    button('Continue project', lambda: guard(lambda: open_file(last['path'])))
+                    button('Continue project', lambda: open_file(last['path']))
 
         def remember_project():
             p = state['project']
@@ -556,12 +567,42 @@ def main():
             except Exception:
                 pass
 
-        def open_file(value):
-            path.value = value
-            if Path(value).suffix.lower() == '.json':
-                load_project()
+        def show_busy(title, detail=''):
+            busy_title.set_text(title)
+            busy_detail.set_text(detail)
+            drop_busy.set_visibility(True)
+
+        def prepare(value, kind):
+            """Slow file work (checksum, reading, preview). Runs in a background thread."""
+            if kind == 'project':
+                p = Project.load(value)
+                # A project from another computer: look for its GeoTIFF among the uploads.
+                uploaded_raster = data_dir / Path(p.raster_path).name
+                if not Path(p.raster_path).is_file() and uploaded_raster.is_file():
+                    p.raster_path = str(uploaded_raster)
+                p.verify_raster()
+                output = str(Path(value).expanduser().resolve())
             else:
-                load_raster()
+                p = open_project(value)
+                output = str(workspace / f'{p.name}.project.json')
+            target = workspace / f'{uuid4()}.png'
+            bounds = preview(p, target)
+            ensure_raster_summary(p)
+            return p, output, target, bounds
+
+        async def open_file(value, kind=None):
+            value = (value or '').strip()
+            kind = kind or ('project' if Path(value).suffix.lower() == '.json' else 'raster')
+            path.value = value
+            show_busy('Opening map…', Path(value).name)
+            try:
+                p, output, target, bounds = await run.io_bound(prepare, value, kind)
+                state['project'], state['output'] = p, output
+                display(target, bounds, kind)
+            except Exception as exc:
+                ui.notify(str(exc), type='negative')
+            finally:
+                drop_busy.set_visibility(False)
 
         def unique_path(folder, name):
             target = folder / Path(name).name
@@ -578,37 +619,30 @@ def main():
                 return
             folder = workspace if suffix == '.json' else data_dir
             target = unique_path(folder, e.file.name)
-            await e.file.save(target)
-            e.sender.reset()
-            digest = file_hash(target)
-            same_name_first = lambda file: (file.name != Path(e.file.name).name, file.name)
-            duplicate = next((file for file in sorted(folder.glob('*' + suffix), key=same_name_first)
-                              if file != target and file.stat().st_size == target.stat().st_size
-                              and file_hash(file) == digest), None)
+            show_busy('Saving file…', e.file.name)
+            try:
+                await e.file.save(target)
+                e.sender.reset()
+                show_busy('Checking file…', e.file.name)
+                duplicate = await run.io_bound(find_duplicate, folder, target, Path(e.file.name).name)
+            except Exception as exc:
+                drop_busy.set_visibility(False)
+                ui.notify(str(exc), type='negative')
+                return
             if duplicate:  # identical file already uploaded: open that one instead of keeping a copy
                 target.unlink()
                 target = duplicate
                 ui.notify(f'File already uploaded: {target.name}', type='info')
             else:
                 ui.notify(f'{target.name} uploaded.', type='positive')
-            guard(lambda: open_file(str(target)))
+            await open_file(str(target))
 
-        def load_raster():
-            p = open_project(path.value)
-            state['project'] = p
-            state['output'] = str(workspace / f'{p.name}.project.json')
-            display()
-
-        def load_project():
-            p = Project.load(path.value)
-            # A project from another computer: look for its GeoTIFF among the uploads.
-            uploaded_raster = data_dir / Path(p.raster_path).name
-            if not Path(p.raster_path).is_file() and uploaded_raster.is_file():
-                p.raster_path = str(uploaded_raster)
-            p.verify_raster()
-            state['project'] = p
-            state['output'] = str(Path(path.value).expanduser().resolve())
-            display()
+        def find_duplicate(folder, target, name):
+            digest = file_hash(target)
+            same_name_first = lambda file: (file.name != name, file.name)
+            return next((file for file in sorted(folder.glob('*' + target.suffix), key=same_name_first)
+                         if file != target and file.stat().st_size == target.stat().st_size
+                         and file_hash(file) == digest), None)
 
         def save():
             project().save(state['output'])
@@ -616,12 +650,9 @@ def main():
             update_chrome()
             ui.notify(f'Saved: {Path(state["output"]).name}', type='positive')
 
-        def display():
+        def display(target, bounds, kind):
             p = project()
             clear_detection()
-            target = workspace / f'{uuid4()}.png'
-            bounds = preview(p, target)
-            ensure_raster_summary(p)
             metadata = p.raster
             resolution = metadata.get('gsd_m')
             area = metadata.get('image_area_ha')
@@ -631,7 +662,7 @@ def main():
                 f'{resolution[0] * 100:.1f} cm/pixel' if resolution else None,
                 f'{area:.2f} ha' if area is not None else None,
                 f"{metadata['width']} × {metadata['height']} pixels"))))
-            drop_project.set_text(f"Project: {Path(state['output']).name}" if Path(path.value).suffix.lower() == '.json'
+            drop_project.set_text(f"Project: {Path(state['output']).name}" if kind == 'project'
                                   else 'New project – saved as ' + Path(state['output']).name)
             drop_empty.set_visibility(False)
             drop_loaded.set_visibility(True)

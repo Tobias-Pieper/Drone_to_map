@@ -63,3 +63,31 @@ def test_summary_units(tmp_path, crs, expected_factor):
     else:
         assert p.raster['image_area_ha'] == pytest.approx(16 * .01 * expected_factor ** 2 / 10000)
         assert p.raster['gsd_m'][0] == pytest.approx(.1 * expected_factor)
+
+
+def test_large_image_pixel_count_is_estimated_closely(tmp_path, monkeypatch):
+    import farm_mapping.raster as raster
+    from rasterio.enums import ColorInterp
+    path = tmp_path / 'large.tif'
+    data = np.full((4, 400, 400), 120, dtype='uint8')
+    data[3] = 255
+    data[3, :100, :] = 0  # top quarter is transparent
+    with rasterio.open(path, 'w', driver='GTiff', width=400, height=400, count=4, dtype='uint8',
+                       crs='EPSG:32632', transform=from_origin(690000, 5330000, .1, .1)) as dst:
+        dst.colorinterp = (ColorInterp.red, ColorInterp.green, ColorInterp.blue, ColorInterp.alpha)
+        dst.write(data)
+    exact = 400 * 300
+    monkeypatch.setattr(raster, 'SAMPLED_PIXELS', 10_000)  # treat this small file as "large"
+    p = open_project(path)
+    assert p.raster['valid_pixels'] == pytest.approx(exact, rel=0.01)
+    assert p.raster['image_area_ha'] == pytest.approx(exact * .1 ** 2 / 10000, rel=0.01)
+
+
+def test_checksum_notices_changed_file(tmp_path):
+    from farm_mapping.core import file_hash
+    path = tmp_path / 'a.bin'
+    path.write_bytes(b'first')
+    first = file_hash(path)
+    assert file_hash(path) == first
+    path.write_bytes(b'second, longer')
+    assert file_hash(path) != first

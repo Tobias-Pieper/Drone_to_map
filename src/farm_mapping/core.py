@@ -156,9 +156,19 @@ class Project:
             raise ValueError('GeoTIFF-Prüfsumme stimmt nicht mit dem Projekt überein.')
 
 
+_hash_cache = {}
+
+
 def file_hash(path):
-    digest = hashlib.sha256()
-    with open(path, 'rb') as stream:
-        for block in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(block)
-    return digest.hexdigest()
+    """SHA-256 of a file. Reused while the file's size and modification time are
+    unchanged, so a 1 GB upload is read once instead of three or four times."""
+    path = Path(path).resolve()
+    stat = path.stat()
+    key = (str(path), stat.st_size, stat.st_mtime_ns, stat.st_ino)
+    if key not in _hash_cache:
+        digest = hashlib.sha256()
+        with open(path, 'rb') as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b''):
+                digest.update(block)
+        _hash_cache[key] = digest.hexdigest()
+    return _hash_cache[key]
